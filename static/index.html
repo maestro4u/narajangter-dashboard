@@ -23,6 +23,21 @@
   th.sortable::after { content:' ↕'; opacity:0.3; font-size:10px; }
   th.asc::after { content:' ↑'; opacity:1; }
   th.desc::after { content:' ↓'; opacity:1; }
+
+  /* ── 폴더형 탭: 선택 탭이 흰색으로 튀어나와 아래 목록과 이어지고, 비선택 탭은 회색 바닥에 눌려 있음 ── */
+  .tabbar { display:flex; align-items:flex-end; gap:4px; padding:6px 6px 0;
+            background:#F3F4F6; border-bottom:1px solid #E5E7EB; }
+  .tabx { flex:1; padding:10px 0; font-size:14px; font-weight:600; line-height:1.2;
+          border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0;
+          background:#E5E7EB; color:#6B7280; cursor:pointer; transition:background .15s, color .15s; }
+  .tabx:hover { background:#DCE0E6; color:#374151; }
+  /* 선택 탭: 한 단 높고(padding), 흰 배경 + 위쪽 컬러 액센트 + 아래 경계선을 흰색으로 덮어 본문과 연결 */
+  .tabx.on { padding:13px 0; background:#fff; border-color:#E5E7EB; border-top-width:3px;
+             border-bottom:1px solid #fff; margin-bottom:-1px;
+             box-shadow:0 -2px 5px rgba(0,0,0,.06); position:relative; z-index:1; }
+  .tabx.pre.on { border-top-color:#4F46E5; color:#4F46E5; }
+  .tabx.bid.on { border-top-color:#059669; color:#059669; }
+  .tabx.sav.on { border-top-color:#F59E0B; color:#B45309; }
 </style>
 </head>
 <body class="bg-gray-50 min-h-screen">
@@ -204,17 +219,14 @@
 
       <!-- Tab card -->
       <div class="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-        <div class="flex border-b border-gray-100">
-          <button id="tabPreBtn" onclick="switchTab('pre')"
-            class="flex-1 py-3 text-sm font-semibold text-indigo-600 border-b-2 border-indigo-600">
+        <div class="tabbar">
+          <button id="tabPreBtn" onclick="switchTab('pre')" class="tabx pre on">
             📌 사전규격 <span id="badgePre" class="ml-1 text-xs bg-indigo-100 text-indigo-600 px-2 py-0.5 rounded-full">0</span>
           </button>
-          <button id="tabBidBtn" onclick="switchTab('bid')"
-            class="flex-1 py-3 text-sm font-semibold text-gray-400 hover:text-gray-600">
-            📢 입찰공고 <span id="badgeBid" class="ml-1 text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">0</span>
+          <button id="tabBidBtn" onclick="switchTab('bid')" class="tabx bid">
+            📢 입찰공고 <span id="badgeBid" class="ml-1 text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">0</span>
           </button>
-          <button id="tabSavedBtn" onclick="switchTab('saved')"
-            class="flex-1 py-3 text-sm font-semibold text-gray-400 hover:text-gray-600">
+          <button id="tabSavedBtn" onclick="switchTab('saved')" class="tabx sav">
             ⭐ 내 보관함 <span id="badgeSaved" class="ml-1 text-xs bg-amber-100 text-amber-600 px-2 py-0.5 rounded-full">0</span>
           </button>
         </div>
@@ -1011,16 +1023,12 @@ function renderBid() {
 function switchTab(tab) {
   S.activeTab = tab;
   saveSession();
-  const off = 'flex-1 py-3 text-sm font-semibold text-gray-400 hover:text-gray-600';
   document.getElementById('panelPre').classList.toggle('hidden', tab !== 'pre');
   document.getElementById('panelBid').classList.toggle('hidden', tab !== 'bid');
   document.getElementById('panelSaved').classList.toggle('hidden', tab !== 'saved');
-  document.getElementById('tabPreBtn').className   = tab === 'pre'
-    ? 'flex-1 py-3 text-sm font-semibold text-indigo-600 border-b-2 border-indigo-600' : off;
-  document.getElementById('tabBidBtn').className   = tab === 'bid'
-    ? 'flex-1 py-3 text-sm font-semibold text-emerald-600 border-b-2 border-emerald-500' : off;
-  document.getElementById('tabSavedBtn').className = tab === 'saved'
-    ? 'flex-1 py-3 text-sm font-semibold text-amber-600 border-b-2 border-amber-500' : off;
+  document.getElementById('tabPreBtn').className   = 'tabx pre' + (tab === 'pre'   ? ' on' : '');
+  document.getElementById('tabBidBtn').className   = 'tabx bid' + (tab === 'bid'   ? ' on' : '');
+  document.getElementById('tabSavedBtn').className = 'tabx sav' + (tab === 'saved' ? ' on' : '');
   if (tab === 'saved') renderSaved();
 }
 
