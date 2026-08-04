@@ -102,6 +102,12 @@
         </div>
       </div>
 
+      <!-- 업무구분 -->
+      <div class="mb-4">
+        <p class="text-xs font-semibold text-gray-500 mb-1.5">🗂️ 업무구분</p>
+        <div id="divWrap" class="flex flex-wrap gap-1"></div>
+      </div>
+
       <!-- Min Budget -->
       <div class="mb-4">
         <p class="text-xs font-semibold text-gray-500 mb-1.5">💰 최소 예산</p>
@@ -176,7 +182,7 @@
     <div id="emptyState" class="text-center py-24 text-gray-400">
       <div class="text-5xl mb-3">🏛️</div>
       <p class="text-base font-medium text-gray-500">조건을 설정하고 검색하세요</p>
-      <p class="text-sm mt-1">기본값: 최근 3일, 예산 1억 이상</p>
+      <p class="text-sm mt-1">기본값: 최근 3일, 예산 1억 이상, 기술용역·일반용역</p>
     </div>
 
     <!-- Results -->
@@ -312,7 +318,19 @@ const PRESETS = {
   }
 };
 
+// ── 업무구분 ────────────────────────────────────────
+// 사전규격은 bsnsDivNm, 입찰공고(용역)는 srvceDivNm에 값이 들어온다.
+// 공사는 별도 API(cat=cnstwk)라 구분 필드가 없어 조회 후 '공사'로 채워 넣는다.
+const DIV_ALL = ['기술용역','일반용역','공사'];
+const DIV_DEFAULT = ['기술용역','일반용역'];
+const DIV_STYLE = {
+  '기술용역': 'bg-indigo-100 text-indigo-700',
+  '일반용역': 'bg-sky-100 text-sky-700',
+  '공사':     'bg-orange-100 text-orange-700'
+};
+
 const S = {
+  divs: new Set(DIV_DEFAULT),
   regions: ["서울","강원","경상","대구","울산","부산","국군","공사","경기","충청","세종","대전","전라","광주","제주"],
   include: ["개발","설계","기본","실시","공모"],
   exclude: ["정비공사","건설사업관리","영향평가","이행평가","학교","폐기물","임차","준공검사","대책","하수관","상수관","확장","실태조사","전시공간","청소","개조사업","유지관리","지역관리","시설관리"],
@@ -388,6 +406,7 @@ let STORAGE_KEY = 'bidDashboardSettings';
 function saveSettings() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      divs: [...S.divs],
       regions: S.regions,
       activeRegions: [...S.activeRegions],
       include: S.include,
@@ -402,6 +421,8 @@ function loadSettings() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return false;
     const d = JSON.parse(raw);
+    if (Array.isArray(d.divs) && d.divs.length) S.divs = new Set(d.divs.filter(v => DIV_ALL.includes(v)));
+    if (!S.divs.size)   S.divs           = new Set(DIV_DEFAULT);
     if (d.regions)      S.regions       = d.regions;
     if (d.activeRegions) S.activeRegions = new Set(d.activeRegions);
     if (d.include)      S.include       = d.include;
@@ -440,7 +461,7 @@ function renderPreCards() {
     return `
     <div class="p-3 hover:bg-indigo-50/30 transition">
       <div class="flex justify-between items-start mb-1"><span class="text-xs text-gray-400">${i+1}</span>${starHTML('pre',i,d,'text-lg')}</div>
-      <p class="font-semibold text-gray-800 text-sm leading-snug mb-2">${d.prdctClsfcNoNm||'-'}</p>
+      <p class="font-semibold text-gray-800 text-sm leading-snug mb-2">${divBadge('pre',d)}${d.prdctClsfcNoNm||'-'}</p>
       <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500 mb-2">
         <span>🏢 ${d.orderInsttNm||'-'}</span>
         <span class="font-bold text-indigo-600">💰 ${fmtAmt(d.asignBdgtAmt)}</span>
@@ -475,7 +496,7 @@ function renderBidCards() {
     return `
     <div class="p-3 hover:bg-emerald-50/30 transition">
       <div class="flex justify-between items-start mb-1"><span class="text-xs text-gray-400">${i+1}</span>${starHTML('bid',i,d,'text-lg')}</div>
-      <p class="font-semibold text-gray-800 text-sm leading-snug mb-2">${d.bidNtceNm||'-'}</p>
+      <p class="font-semibold text-gray-800 text-sm leading-snug mb-2">${divBadge('bid',d)}${d.bidNtceNm||'-'}</p>
       <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500 mb-1">
         <span>🏢 ${d.ntceInsttNm||'-'}</span>
         <span class="font-bold text-emerald-600">💰 ${fmtAmt(d.asignBdgtAmt)}</span>
@@ -505,12 +526,19 @@ function passFilter(agency, title, budget, regions, includeKw, excludeKw, minBud
       && amt >= minBudget;
 }
 
-async function fetchAllPages(type, startDay, endDay) {
+async function fetchAllPages(type, cat, startDay, endDay) {
   // Worker 프록시가 전체 페이지네이션을 서버에서 수행하고 합쳐서 반환한다.
-  const res = await fetch(`${PROXY_URL}/?type=${type}&start=${startDay}&end=${endDay}`);
+  // cat: 'servc'(용역=기술/일반) | 'cnstwk'(공사)
+  const res = await fetch(`${PROXY_URL}/?type=${type}&cat=${cat}&start=${startDay}&end=${endDay}`);
   if (!res.ok) throw new Error('조회 실패 ' + res.status);
   const data = await res.json();
   return data.items || [];
+}
+
+// 공사 입찰공고는 srvceDivNm·asignBdgtAmt가 없어 용역과 같은 형태로 맞춰준다.
+// (예산: 배정예산 성격의 bdgtAmt → 없으면 추정가격 presmptPrce)
+function normCnstwkBid(d) {
+  return { ...d, srvceDivNm: '공사', asignBdgtAmt: d.asignBdgtAmt || d.bdgtAmt || d.presmptPrce || '' };
 }
 
 function init() {
@@ -531,7 +559,7 @@ function init() {
   const hasSaved = loadSettings();
   if (!hasSaved) S.activeRegions = new Set(S.regions);
   applySharedFilter();   // ?f= 공유링크로 접속 시 필터 덮어쓰기
-  renderRegions(); renderInclude(); renderExclude();
+  renderDivs(); renderRegions(); renderInclude(); renderExclude();
   document.querySelectorAll('th.sortable').forEach(th => {
     th.addEventListener('click', () => doSort(th.dataset.type, th.dataset.key, th));
   });
@@ -589,6 +617,44 @@ function updateBudgetLabel() {
      v >= 10000     ? Math.round(v/10000)+'만원' :
      v.toLocaleString()+'원') + ' 이상';
   saveSettings();
+}
+
+function renderDivs() {
+  const allOn = DIV_ALL.every(d => S.divs.has(d));
+  const chips = DIV_ALL.map(d => {
+    const on = S.divs.has(d);
+    return `<button onclick="toggleDiv('${d}')" class="text-xs px-2 py-1 rounded border transition ${
+      on ? 'border-indigo-400 bg-indigo-50 text-indigo-600 font-semibold'
+         : 'border-gray-200 text-gray-400 hover:border-indigo-300'}">${on ? '✓ ' : ''}${d}</button>`;
+  }).join('');
+  const all = `<button onclick="toggleAllDivs()" title="${allOn ? '기본값(기술용역·일반용역)으로 되돌리기' : '3가지 모두 선택'}"
+    class="text-xs px-2 py-1 rounded border transition ${
+      allOn ? 'border-indigo-600 bg-indigo-600 text-white font-semibold'
+            : 'border-gray-200 text-gray-500 hover:border-indigo-300'}">모두포함</button>`;
+  document.getElementById('divWrap').innerHTML = chips + all;
+}
+function toggleDiv(d) {
+  if (S.divs.has(d)) {
+    if (S.divs.size === 1) { alert('업무구분은 최소 1개 이상 선택해야 합니다.'); return; }
+    S.divs.delete(d);
+  } else {
+    S.divs.add(d);
+  }
+  renderDivs(); saveSettings();
+}
+function toggleAllDivs() {
+  // 이미 전체 선택 상태면 기본값(기술용역·일반용역)으로 되돌린다.
+  S.divs = DIV_ALL.every(d => S.divs.has(d)) ? new Set(DIV_DEFAULT) : new Set(DIV_ALL);
+  renderDivs(); saveSettings();
+}
+function divOf(source, d) {
+  return (source === 'pre' ? d.bsnsDivNm : d.srvceDivNm) || '';
+}
+function divBadge(source, d) {
+  const v = divOf(source, d);
+  if (!v) return '';
+  return `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded whitespace-nowrap align-middle mr-1 ${
+    DIV_STYLE[v] || 'bg-gray-100 text-gray-500'}">${v}</span>`;
 }
 
 function renderRegions() {
@@ -734,7 +800,7 @@ function renderSaved() {
     return `
     <div class="p-3">
       <div class="flex justify-between items-start gap-2 mb-1">
-        <div class="flex items-center gap-2 flex-wrap">${badge}<span class="text-xs text-gray-400">${fmtDt(deadline)} 마감</span></div>
+        <div class="flex items-center gap-2 flex-wrap">${badge}${divBadge(src,d)}<span class="text-xs text-gray-400">${fmtDt(deadline)} 마감</span></div>
         <button onclick="removeSaved('${k}')" title="보관 해제" class="text-amber-400 hover:text-red-500 text-lg leading-none flex-shrink-0">★</button>
       </div>
       <p class="font-semibold text-gray-800 text-sm leading-snug mb-1">${title}</p>
@@ -828,18 +894,27 @@ async function doSearch() {
 
   try {
     const regions = [...S.activeRegions];
+    const divs = S.divs;
+    const wantServc  = divs.has('기술용역') || divs.has('일반용역');
+    const wantCnstwk = divs.has('공사');
 
-    // 사전규격: 기술용역만 + 필터
-    const preRaw = await fetchAllPages('pre', sd, ed);
-    S.preData = preRaw.filter(item =>
-      item.bsnsDivNm === '기술용역' &&
+    // 용역(기술·일반)과 공사는 API가 달라 필요한 것만 병렬 조회한다.
+    const [preServc, preCnstwk, bidServc, bidCnstwk] = await Promise.all([
+      wantServc  ? fetchAllPages('pre', 'servc',  sd, ed) : [],
+      wantCnstwk ? fetchAllPages('pre', 'cnstwk', sd, ed) : [],
+      wantServc  ? fetchAllPages('bid', 'servc',  sd, ed) : [],
+      wantCnstwk ? fetchAllPages('bid', 'cnstwk', sd, ed) : []
+    ]);
+
+    // 사전규격: 선택한 업무구분 + 필터
+    S.preData = [...preServc, ...preCnstwk].filter(item =>
+      divs.has(item.bsnsDivNm) &&
       passFilter(item.orderInsttNm, item.prdctClsfcNoNm, item.asignBdgtAmt,
                  regions, S.include, S.exclude, mb));
 
-    // 입찰공고: 기술용역만 + 필터
-    const bidRaw = await fetchAllPages('bid', sd, ed);
-    S.bidData = bidRaw.filter(item =>
-      item.srvceDivNm === '기술용역' &&
+    // 입찰공고: 선택한 업무구분 + 필터
+    S.bidData = [...bidServc, ...bidCnstwk.map(normCnstwkBid)].filter(item =>
+      divs.has(item.srvceDivNm) &&
       passFilter(item.ntceInsttNm, item.bidNtceNm, item.asignBdgtAmt,
                  regions, S.include, S.exclude, mb));
 
@@ -879,7 +954,7 @@ function renderPre() {
     return `
     <tr class="hover:bg-indigo-50/40 transition">
       <td class="px-3 py-3 text-xs text-gray-400">${i+1}</td>
-      <td class="px-3 py-3"><div class="font-medium text-gray-800 text-sm leading-snug">${starHTML('pre',i,d)}${d.prdctClsfcNoNm||'-'}</div></td>
+      <td class="px-3 py-3"><div class="font-medium text-gray-800 text-sm leading-snug">${starHTML('pre',i,d)}${divBadge('pre',d)}${d.prdctClsfcNoNm||'-'}</div></td>
       <td class="px-3 py-3 text-xs text-gray-500 whitespace-nowrap">${d.orderInsttNm||'-'}</td>
       <td class="px-3 py-3 text-right text-sm font-bold text-indigo-600 whitespace-nowrap">${fmtAmt(d.asignBdgtAmt)}</td>
       <td class="px-3 py-3 text-center text-xs text-gray-500 whitespace-nowrap">${fmtDt(d.opninRgstClseDt)}</td>
@@ -911,7 +986,7 @@ function renderBid() {
     return `
     <tr class="hover:bg-emerald-50/40 transition">
       <td class="px-3 py-3 text-xs text-gray-400">${i+1}</td>
-      <td class="px-3 py-3"><div class="font-medium text-gray-800 text-sm leading-snug">${starHTML('bid',i,d)}${d.bidNtceNm||'-'}</div></td>
+      <td class="px-3 py-3"><div class="font-medium text-gray-800 text-sm leading-snug">${starHTML('bid',i,d)}${divBadge('bid',d)}${d.bidNtceNm||'-'}</div></td>
       <td class="px-3 py-3 text-xs text-gray-500 break-keep">${d.ntceInsttNm||'-'}</td>
       <td class="px-3 py-3 text-right text-sm font-bold text-emerald-600 whitespace-nowrap">${fmtAmt(d.asignBdgtAmt)}</td>
       <td class="px-3 py-3 text-center text-xs text-gray-500 whitespace-nowrap">${fmtDt(d.bidClseDt)}</td>
@@ -961,7 +1036,7 @@ function doSort(type, key, thEl) {
 
 // ── 필터 설정 초기화 (보관함은 유지) ──
 function resetSettings() {
-  if (!confirm('필터 조건(지역·키워드·예산)을 기본값으로 되돌릴까요?\n※ 내 보관함은 그대로 유지됩니다.')) return;
+  if (!confirm('필터 조건(업무구분·지역·키워드·예산)을 기본값으로 되돌릴까요?\n※ 내 보관함은 그대로 유지됩니다.')) return;
   try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   const u = new URL(location.href);
   u.searchParams.delete('f');   // 공유링크 파라미터 제거(안 지우면 새로고침 시 재적용)
@@ -970,7 +1045,7 @@ function resetSettings() {
 
 // ── 필터 공유: 현재 필터를 링크로 만들어 복사 ──
 function shareFilter() {
-  const cfg = { r: S.regions, a: [...S.activeRegions], i: S.include, e: S.exclude, b: budgetRaw() };
+  const cfg = { d: [...S.divs], r: S.regions, a: [...S.activeRegions], i: S.include, e: S.exclude, b: budgetRaw() };
   const enc = btoa(unescape(encodeURIComponent(JSON.stringify(cfg)))).replace(/\+/g, '-').replace(/\//g, '_');
   const url = location.origin + location.pathname + '?f=' + enc;
   if (navigator.clipboard) {
@@ -989,6 +1064,10 @@ function applySharedFilter() {
   if (!raw) return false;
   try {
     const c = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, '+').replace(/_/g, '/')))));
+    if (Array.isArray(c.d)) {
+      const dv = c.d.filter(v => DIV_ALL.includes(v));
+      if (dv.length) S.divs = new Set(dv);
+    }
     if (Array.isArray(c.r)) S.regions = c.r;
     if (Array.isArray(c.a)) S.activeRegions = new Set(c.a);
     if (Array.isArray(c.i)) S.include = c.i;
