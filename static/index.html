@@ -323,10 +323,17 @@ const PRESETS = {
 // 공사는 별도 API(cat=cnstwk)라 구분 필드가 없어 조회 후 '공사'로 채워 넣는다.
 const DIV_ALL = ['기술용역','일반용역','공사'];
 const DIV_DEFAULT = ['기술용역','일반용역'];
+// 한눈에 구분되도록 배경을 채운 3색(남색/초록/주황) 사용.
+// 사이드바 칩(DIV_CHIP)과 목록 뱃지(DIV_STYLE)는 같은 색으로 맞춘다.
 const DIV_STYLE = {
-  '기술용역': 'bg-indigo-100 text-indigo-700',
-  '일반용역': 'bg-sky-100 text-sky-700',
-  '공사':     'bg-orange-100 text-orange-700'
+  '기술용역': 'bg-indigo-600 text-white',
+  '일반용역': 'bg-emerald-600 text-white',
+  '공사':     'bg-orange-500 text-white'
+};
+const DIV_CHIP = {
+  '기술용역': 'border-indigo-600 bg-indigo-600 text-white',
+  '일반용역': 'border-emerald-600 bg-emerald-600 text-white',
+  '공사':     'border-orange-500 bg-orange-500 text-white'
 };
 
 const S = {
@@ -623,14 +630,14 @@ function renderDivs() {
   const allOn = DIV_ALL.every(d => S.divs.has(d));
   const chips = DIV_ALL.map(d => {
     const on = S.divs.has(d);
-    return `<button onclick="toggleDiv('${d}')" class="text-xs px-2 py-1 rounded border transition ${
-      on ? 'border-indigo-400 bg-indigo-50 text-indigo-600 font-semibold'
-         : 'border-gray-200 text-gray-400 hover:border-indigo-300'}">${on ? '✓ ' : ''}${d}</button>`;
+    return `<button onclick="toggleDiv('${d}')" class="text-xs px-2 py-1 rounded border transition font-semibold ${
+      on ? DIV_CHIP[d]
+         : 'border-gray-200 text-gray-400 font-normal hover:border-gray-400'}">${on ? '✓ ' : ''}${d}</button>`;
   }).join('');
   const all = `<button onclick="toggleAllDivs()" title="${allOn ? '기본값(기술용역·일반용역)으로 되돌리기' : '3가지 모두 선택'}"
     class="text-xs px-2 py-1 rounded border transition ${
-      allOn ? 'border-indigo-600 bg-indigo-600 text-white font-semibold'
-            : 'border-gray-200 text-gray-500 hover:border-indigo-300'}">모두포함</button>`;
+      allOn ? 'border-gray-700 bg-gray-700 text-white font-semibold'
+            : 'border-gray-200 text-gray-500 hover:border-gray-400'}">모두포함</button>`;
   document.getElementById('divWrap').innerHTML = chips + all;
 }
 function toggleDiv(d) {
