@@ -38,6 +38,10 @@
   .tabx.pre.on { border-top-color:#4F46E5; color:#4F46E5; }
   .tabx.bid.on { border-top-color:#059669; color:#059669; }
   .tabx.sav.on { border-top-color:#F59E0B; color:#B45309; }
+
+  /* ── 문서 링크 셀: 열 폭을 넘는 파일명은 잘리지 않고 말줄임(…) 처리 ── */
+  .doccell { display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .doccell > a { display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 </style>
 </head>
 <body class="bg-gray-50 min-h-screen">
@@ -237,10 +241,19 @@
         <div id="preMobileCards" class="lg:hidden divide-y divide-gray-50"></div>
         <!-- 데스크탑 테이블 -->
         <div class="hidden lg:block overflow-x-auto">
-          <table class="w-full text-sm">
+          <table class="w-full text-sm" style="table-layout:fixed">
+            <!-- 사업명은 width 미지정 → 남는 폭을 모두 차지 (입찰공고 표와 동일 방식) -->
+            <colgroup>
+              <col style="width:2rem">
+              <col>
+              <col style="width:14%">
+              <col style="width:4.5rem">
+              <col style="width:7rem">
+              <col style="width:10rem">
+            </colgroup>
             <thead class="bg-gray-50 text-xs text-gray-500">
               <tr>
-                <th class="px-3 py-3 text-left w-8">#</th>
+                <th class="px-3 py-3 text-left">#</th>
                 <th class="px-3 py-3 text-left sortable" data-type="pre" data-key="prdctClsfcNoNm">사업명</th>
                 <th class="px-3 py-3 text-left sortable" data-type="pre" data-key="orderInsttNm">발주기관</th>
                 <th class="px-3 py-3 text-right sortable" data-type="pre" data-key="asignBdgtAmt">예산</th>
@@ -260,14 +273,15 @@
         <!-- 데스크탑 테이블 -->
         <div class="hidden lg:block overflow-x-auto">
           <table class="w-full text-sm" style="table-layout:fixed">
+            <!-- 사업명은 width 미지정 → 남는 폭을 모두 차지하므로 합계가 넘쳐 잘리는 일이 없다 -->
             <colgroup>
               <col style="width:2rem">
-              <col style="width:38%">
-              <col style="width:16%">
-              <col style="width:5rem">
-              <col style="width:8rem">
-              <col style="width:8rem">
+              <col>
+              <col style="width:14%">
+              <col style="width:4.5rem">
               <col style="width:7rem">
+              <col style="width:6.5rem">
+              <col style="width:10rem">
             </colgroup>
             <thead class="bg-gray-50 text-xs text-gray-500">
               <tr>
@@ -474,7 +488,11 @@ function renderPreCards() {
     return;
   }
   c.innerHTML = S.preData.map((d, i) => {
-    const docs = [1,2,3,4,5].filter(n => d[`specDocFileUrl${n}`])
+    const detail = preDetailUrl(d);
+    const docs = (detail
+        ? `<a href="${detail}" target="_blank" rel="noopener" onclick="saveScroll()"
+            class="text-xs bg-indigo-50 text-indigo-600 border border-indigo-100 rounded px-2 py-1 whitespace-nowrap">🔗 상세페이지</a>` : '')
+      + [1,2,3,4,5].filter(n => d[`specDocFileUrl${n}`])
       .map(n => `<a href="${d[`specDocFileUrl${n}`]}" target="_blank" rel="noopener" onclick="saveScroll()"
         class="text-xs bg-indigo-50 text-indigo-600 border border-indigo-100 rounded px-2 py-1 whitespace-nowrap">📄 규격${n}</a>`)
       .join('');
@@ -506,7 +524,7 @@ function renderBidCards() {
       .map(n => {
         const fname = d[`ntceSpecFileNm${n}`] || `문서${n}`;
         const label = fname.length > 10 ? fname.slice(0,9)+'…' : fname;
-        return `<a href="${d[`ntceSpecDocUrl${n}`]}" target="_blank" rel="noopener" title="${fname}" onclick="saveScroll()"
+        return `<a href="${d[`ntceSpecDocUrl${n}`]}" target="_blank" rel="noopener" title="${escAttr(fname)}" onclick="saveScroll()"
           class="text-xs bg-emerald-50 text-emerald-600 border border-emerald-100 rounded px-2 py-1 whitespace-nowrap">📄 ${label}</a>`;
       }).join('');
     const bidLink = d.bidNtceDtlUrl
@@ -760,6 +778,18 @@ function fmtDt(s) {
   if (!s) return '-';
   return s.replace('T',' ').slice(0,16);
 }
+// 사전규격 API는 첨부파일명도 상세페이지 URL도 주지 않는다.
+// 등록번호(bfSpecRgstNo)로 나라장터 '사전규격상세조회' 페이지를 열면 파일명·용량을 확인할 수 있다.
+// ※ API 필드는 bfSpecRgstNo, URL 파라미터는 bfSpecRegNo로 철자가 다르므로 주의.
+function preDetailUrl(d) {
+  return d.bfSpecRgstNo
+    ? 'https://www.g2b.go.kr/link/PRVA004_02/?bfSpecRegNo=' + encodeURIComponent(d.bfSpecRgstNo)
+    : '';
+}
+// 첨부파일명에 따옴표가 섞여 있어도 title 속성이 깨지지 않도록 escape
+function escAttr(s) {
+  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
 
 // ── 내 보관함 (localStorage, 개인별·브라우저 저장) ──────
 const SAVED_KEY = 'bidDashboardSaved_v1';
@@ -803,7 +833,10 @@ function updateMemo(key, val) {
 }
 function savedDocLinks(source, d) {
   if (source === 'pre') {
-    return [1,2,3,4,5].filter(n => d['specDocFileUrl'+n])
+    const detail = preDetailUrl(d);
+    return (detail
+        ? `<a href="${detail}" target="_blank" rel="noopener" class="text-xs bg-indigo-50 text-indigo-600 border border-indigo-100 rounded px-2 py-1 whitespace-nowrap">🔗 상세페이지</a>` : '')
+      + [1,2,3,4,5].filter(n => d['specDocFileUrl'+n])
       .map(n => `<a href="${d['specDocFileUrl'+n]}" target="_blank" rel="noopener" class="text-xs bg-indigo-50 text-indigo-600 border border-indigo-100 rounded px-2 py-1 whitespace-nowrap">📄 규격${n}</a>`).join('');
   }
   let out = d.bidNtceDtlUrl
@@ -811,7 +844,7 @@ function savedDocLinks(source, d) {
   out += [1,2,3,4,5,6,7,8,9,10].filter(n => d['ntceSpecDocUrl'+n]).map(n => {
     const fname = d['ntceSpecFileNm'+n] || ('문서'+n);
     const label = fname.length > 10 ? fname.slice(0,9)+'…' : fname;
-    return `<a href="${d['ntceSpecDocUrl'+n]}" target="_blank" rel="noopener" title="${fname}" class="text-xs bg-emerald-50 text-emerald-600 border border-emerald-100 rounded px-2 py-1 whitespace-nowrap">📄 ${label}</a>`;
+    return `<a href="${d['ntceSpecDocUrl'+n]}" target="_blank" rel="noopener" title="${escAttr(fname)}" class="text-xs bg-emerald-50 text-emerald-600 border border-emerald-100 rounded px-2 py-1 whitespace-nowrap">📄 ${label}</a>`;
   }).join('');
   return out;
 }
@@ -991,20 +1024,25 @@ function renderPre() {
     return;
   }
   tb.innerHTML = S.preData.map((d,i) => {
+    const detail = preDetailUrl(d);
+    const detailLink = detail
+      ? `<a href="${detail}" target="_blank" rel="noopener" onclick="saveScroll()" title="나라장터 사전규격상세조회 — 첨부파일명·용량 확인"
+          class="text-xs bg-indigo-50 text-indigo-600 border border-indigo-100 rounded px-2 py-1 hover:bg-indigo-100 transition">🔗 상세페이지</a>`
+      : '';
     const docLinks = [1,2,3,4,5]
       .filter(n => d[`specDocFileUrl${n}`])
       .map(n => `<a href="${d[`specDocFileUrl${n}`]}" target="_blank" rel="noopener" onclick="saveScroll()"
-        class="text-xs bg-indigo-50 text-indigo-600 border border-indigo-100 rounded px-2 py-1 hover:bg-indigo-100 transition whitespace-nowrap">📄 규격${n}</a>`)
+        class="text-xs bg-indigo-50 text-indigo-600 border border-indigo-100 rounded px-2 py-1 hover:bg-indigo-100 transition">📄 규격${n}</a>`)
       .join('');
     return `
     <tr class="hover:bg-indigo-50/40 transition">
       <td class="px-3 py-3 text-xs text-gray-400">${i+1}</td>
       <td class="px-3 py-3"><div class="font-medium text-gray-800 text-sm leading-snug">${starHTML('pre',i,d)}${divBadge('pre',d)}${d.prdctClsfcNoNm||'-'}</div></td>
-      <td class="px-3 py-3 text-xs text-gray-500 whitespace-nowrap">${d.orderInsttNm||'-'}</td>
+      <td class="px-3 py-3 text-xs text-gray-500 break-keep">${d.orderInsttNm||'-'}</td>
       <td class="px-3 py-3 text-right text-sm font-bold text-indigo-600 whitespace-nowrap">${fmtAmt(d.asignBdgtAmt)}</td>
       <td class="px-3 py-3 text-center text-xs text-gray-500 whitespace-nowrap">${fmtDt(d.opninRgstClseDt)}</td>
       <td class="px-3 py-3">
-        <div class="flex flex-wrap gap-1">${docLinks || '<span class="text-gray-300 text-xs">—</span>'}</div>
+        <div class="doccell">${detailLink}${docLinks || (detailLink ? '' : '<span class="text-gray-300 text-xs">—</span>')}</div>
       </td>
     </tr>`;
   }).join('');
@@ -1020,13 +1058,13 @@ function renderBid() {
   tb.innerHTML = S.bidData.map((d,i) => {
     const method = d.sucsfbidMthdNm || '-';
     const shortMethod = method.length > 14 ? method.slice(0,13) + '…' : method;
+    // 파일명은 자르지 않고 넘기고, 열 폭 초과분은 CSS(.doccell)가 말줄임 처리한다. 전체 이름은 title로 확인.
     const docLinks = [1,2,3,4,5,6,7,8,9,10]
       .filter(n => d[`ntceSpecDocUrl${n}`])
       .map(n => {
         const fname = d[`ntceSpecFileNm${n}`] || `문서${n}`;
-        const label = fname.length > 10 ? fname.slice(0,9) + '…' : fname;
-        return `<a href="${d[`ntceSpecDocUrl${n}`]}" target="_blank" rel="noopener" title="${fname}" onclick="saveScroll()"
-          class="text-xs bg-emerald-50 text-emerald-600 border border-emerald-100 rounded px-2 py-1 hover:bg-emerald-100 transition whitespace-nowrap">📄 ${label}</a>`;
+        return `<a href="${d[`ntceSpecDocUrl${n}`]}" target="_blank" rel="noopener" title="${escAttr(fname)}" onclick="saveScroll()"
+          class="text-xs bg-emerald-50 text-emerald-600 border border-emerald-100 rounded px-2 py-1 hover:bg-emerald-100 transition">📄 ${fname}</a>`;
       }).join('');
     return `
     <tr class="hover:bg-emerald-50/40 transition">
@@ -1037,8 +1075,8 @@ function renderBid() {
       <td class="px-3 py-3 text-center text-xs text-gray-500 whitespace-nowrap">${fmtDt(d.bidClseDt)}</td>
       <td class="px-3 py-3 text-center text-xs text-gray-500" title="${method}"><span class="line-clamp-2">${shortMethod}</span></td>
       <td class="px-3 py-3">
-        <div class="flex flex-wrap gap-1">
-          ${d.bidNtceDtlUrl ? `<a href="${d.bidNtceDtlUrl}" target="_blank" rel="noopener" onclick="saveScroll()" class="text-xs bg-emerald-50 text-emerald-600 border border-emerald-100 rounded px-2 py-1 hover:bg-emerald-100 transition whitespace-nowrap">🔗 공고페이지</a>` : ''}
+        <div class="doccell">
+          ${d.bidNtceDtlUrl ? `<a href="${d.bidNtceDtlUrl}" target="_blank" rel="noopener" onclick="saveScroll()" class="text-xs bg-emerald-50 text-emerald-600 border border-emerald-100 rounded px-2 py-1 hover:bg-emerald-100 transition">🔗 공고페이지</a>` : ''}
           ${docLinks || (!d.bidNtceDtlUrl ? '<span class="text-gray-300 text-xs">—</span>' : '')}
         </div>
       </td>
